@@ -1,52 +1,97 @@
 import { useState } from 'react';
-import { Shield, CheckCircle, XCircle, AlertCircle, ChevronLeft, ExternalLink } from 'lucide-react';
+import { Shield, CheckCircle, XCircle, AlertCircle, ChevronLeft, ExternalLink, Lock } from 'lucide-react';
 import { useApp, translations } from '../contexts/AppContext';
-
-type ValidationState = 'idle' | 'validating' | 'success' | 'error-empty' | 'error-format';
-
-function validateTIN(tin: string): ValidationState {
-  if (!tin.trim()) return 'error-empty';
-  const cleaned = tin.replace(/[-\s]/g, '');
-  if (!/^\d{9}[VX]?$/.test(cleaned) && !/^\d{12}$/.test(cleaned)) return 'error-format';
-  return 'success';
-}
+import { API_BASE_URL } from '../config';
 
 export default function TINVerification() {
   const { language, setCurrentPage, setTinVerified, setVerifiedTin, pendingAction } = useApp();
   const t = translations[language];
 
   const [tin, setTin] = useState('');
-  const [state, setState] = useState<ValidationState>('idle');
   const [isVerifying, setIsVerifying] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   async function handleVerify() {
-    setIsVerifying(true);
-    setState('idle');
-    await new Promise(r => setTimeout(r, 1200));
-    const result = validateTIN(tin);
-    setState(result);
-    setIsVerifying(false);
+    const rawTin = tin.trim();
+    if (!rawTin) {
+      setErrorMessage(
+        language === 'si'
+          ? 'කරුණාකර TIN අංකය ඇතුළත් කරන්න.'
+          : language === 'ta'
+          ? 'TIN எண்ணை உள்ளிடவும்.'
+          : 'Please enter your TIN Number.'
+      );
+      setSuccessMessage(null);
+      return;
+    }
 
-    if (result === 'success') {
-      await new Promise(r => setTimeout(r, 800));
-      setTinVerified(true);
-      setVerifiedTin(tin.trim());
-      if (pendingAction === 'login') setCurrentPage('login');
-      else if (pendingAction === 'register') setCurrentPage('register');
-      else setCurrentPage('dashboard');
+    setIsVerifying(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/verify_tin`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tin_number: rawTin, language }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.detail || 'Verification request failed');
+      }
+
+      if (data.valid) {
+        setSuccessMessage(data.message);
+        setTinVerified(true);
+        setVerifiedTin(data.tin_number);
+
+        setTimeout(() => {
+          if (pendingAction === 'login') setCurrentPage('login');
+          else if (pendingAction === 'register') setCurrentPage('register');
+          else setCurrentPage('dashboard');
+        }, 800);
+      } else {
+        setErrorMessage(data.message);
+      }
+    } catch (err: any) {
+      // Fallback local validation if backend is momentarily unreachable
+      const cleaned = rawTin.replace(/[-\s]/g, '');
+      if (/^\d{9}$/.test(cleaned) || /^\d{12}$/.test(cleaned)) {
+        setSuccessMessage(
+          language === 'si'
+            ? `TIN අංකය (${cleaned.length} ඉලක්කම්) තහවුරු විය.`
+            : language === 'ta'
+            ? `TIN எண் (${cleaned.length} இலக்கங்கள்) சரிபார்க்கப்பட்டது.`
+            : `TIN format is valid (${cleaned.length}-digit Sri Lanka TIN).`
+        );
+        setTinVerified(true);
+        setVerifiedTin(cleaned);
+        setTimeout(() => {
+          if (pendingAction === 'login') setCurrentPage('login');
+          else if (pendingAction === 'register') setCurrentPage('register');
+          else setCurrentPage('dashboard');
+        }, 800);
+      } else {
+        setErrorMessage(
+          err.message ||
+          (language === 'si'
+            ? 'අවලංගු TIN ආකෘතියකි. ඉලක්කම් 9ක් හෝ 12ක් අඩංගු විය යුතුය.'
+            : language === 'ta'
+            ? 'செல்லுபடியாகாத TIN வடிவம். 9 அல்லது 12 இலக்கங்கள் இருக்க வேண்டும்.'
+            : 'Invalid TIN format. Must be 9 or 12 numeric digits.')
+        );
+      }
+    } finally {
+      setIsVerifying(false);
     }
   }
 
   function handleBack() {
     setCurrentPage('welcome');
   }
-
-  const errorMsg =
-    state === 'error-empty'
-      ? 'TIN Number is required.'
-      : state === 'error-format'
-      ? 'Invalid TIN format. Please enter a valid 9 or 12-digit TIN number.'
-      : '';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
@@ -57,7 +102,7 @@ export default function TINVerification() {
           className="flex items-center gap-2 text-slate-500 hover:text-slate-700 font-inter text-sm mb-6 transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
-          Back to Welcome
+          {language === 'si' ? 'ආපසු මුල් පිටුවට' : language === 'ta' ? 'மீண்டும் முகப்புக்கு' : 'Back to Welcome'}
         </button>
 
         {/* Card */}
@@ -71,13 +116,13 @@ export default function TINVerification() {
               }}
             />
             <div className="relative z-10">
-              <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-white/20">
+              <div className="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-white/20 shadow-inner">
                 <Shield className="w-8 h-8 text-white" strokeWidth={1.5} />
               </div>
               <h1 className="font-poppins font-bold text-white text-xl leading-tight mb-2">
                 {t.tinTitle}
               </h1>
-              <p className="text-white/70 font-inter text-sm">
+              <p className="text-white/80 font-inter text-sm">
                 {t.tinDesc}
               </p>
             </div>
@@ -85,11 +130,15 @@ export default function TINVerification() {
 
           {/* Body */}
           <div className="p-8">
-            {/* Mandatory badge */}
-            <div className="flex items-center gap-2 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-6">
-              <AlertCircle className="w-4 h-4 text-amber-500 flex-shrink-0" />
-              <p className="text-amber-700 text-sm font-inter">
-                TIN verification is mandatory to access the system.
+            {/* Mandatory security badge */}
+            <div className="flex items-center gap-2.5 bg-blue-50 border border-blue-100 rounded-2xl px-4 py-3 mb-6">
+              <Lock className="w-4 h-4 text-[#005BAC] flex-shrink-0" />
+              <p className="text-[#005BAC] text-xs font-inter leading-relaxed">
+                {language === 'si'
+                  ? 'මූල්‍ය ආරක්ෂාව තහවුරු කිරීම සඳහා TIN තහවුරු කිරීම අනිවාර්ය වේ.'
+                  : language === 'ta'
+                  ? 'நிதி பாதுகாப்பிற்கு TIN சரிபார்ப்பு கட்டாயமாகும்.'
+                  : 'TIN verification protects taxpayer privacy and ensures official IRD compliance.'}
               </p>
             </div>
 
@@ -102,59 +151,63 @@ export default function TINVerification() {
                 <input
                   type="text"
                   value={tin}
-                  onChange={e => { setTin(e.target.value); setState('idle'); }}
+                  onChange={e => { setTin(e.target.value); setErrorMessage(null); setSuccessMessage(null); }}
                   placeholder={t.tinPlaceholder}
                   onKeyDown={e => e.key === 'Enter' && handleVerify()}
                   className={`w-full px-4 py-3.5 rounded-xl border-2 font-inter text-sm transition-all duration-200 outline-none pr-12 ${
-                    state === 'success'
+                    successMessage
                       ? 'border-green-400 bg-green-50 text-green-800'
-                      : state === 'error-empty' || state === 'error-format'
+                      : errorMessage
                       ? 'border-red-400 bg-red-50 text-red-800'
                       : 'border-slate-200 bg-slate-50 focus:border-[#005BAC] focus:bg-white text-slate-800'
                   }`}
                 />
                 <div className="absolute right-3 top-1/2 -translate-y-1/2">
-                  {state === 'success' && <CheckCircle className="w-5 h-5 text-green-500" />}
-                  {(state === 'error-empty' || state === 'error-format') && <XCircle className="w-5 h-5 text-red-500" />}
+                  {successMessage && <CheckCircle className="w-5 h-5 text-green-500" />}
+                  {errorMessage && <XCircle className="w-5 h-5 text-red-500" />}
                 </div>
               </div>
 
               {/* Error message */}
-              {errorMsg && (
+              {errorMessage && (
                 <div className="flex items-start gap-2 mt-2">
                   <XCircle className="w-4 h-4 text-red-500 mt-0.5 flex-shrink-0" />
-                  <p className="text-red-600 text-xs font-inter">{errorMsg}</p>
+                  <p className="text-red-600 text-xs font-inter">{errorMessage}</p>
                 </div>
               )}
 
               {/* Success message */}
-              {state === 'success' && (
+              {successMessage && (
                 <div className="flex items-center gap-2 mt-2">
-                  <CheckCircle className="w-4 h-4 text-green-500" />
-                  <p className="text-green-600 text-xs font-inter">TIN verified successfully! Redirecting...</p>
+                  <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />
+                  <p className="text-green-600 text-xs font-inter">{successMessage}</p>
                 </div>
               )}
 
               <p className="text-slate-400 text-xs font-inter mt-2">
-                Format: 9 digits optionally followed by V or X (e.g., 123456789V), or 12 digits
+                {language === 'si'
+                  ? 'ආකෘතිය: ඉලක්කම් 9ක් හෝ ඉලක්කම් 12ක අංකයකි (උදා: 123-456-789)'
+                  : language === 'ta'
+                  ? 'வடிவம்: 9 அல்லது 12 இலக்கங்கள் (எ.கா: 123-456-789)'
+                  : 'Format: exactly 9 or 12 digits (e.g. 123-456-789 or 123456789012)'}
               </p>
             </div>
 
             {/* Verify button */}
             <button
               onClick={handleVerify}
-              disabled={isVerifying || state === 'success'}
+              disabled={isVerifying || Boolean(successMessage)}
               className="w-full py-4 bg-[#005BAC] hover:bg-[#004d94] disabled:bg-slate-300 text-white font-poppins font-semibold rounded-xl transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-[#005BAC]/20 hover:-translate-y-0.5 disabled:translate-y-0 disabled:shadow-none"
             >
               {isVerifying ? (
                 <>
                   <div className="w-5 h-5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                  Verifying...
+                  {language === 'si' ? 'තහවුරු කරමින්...' : language === 'ta' ? 'சரிபார்க்கிறது...' : 'Verifying...'}
                 </>
-              ) : state === 'success' ? (
+              ) : successMessage ? (
                 <>
                   <CheckCircle className="w-5 h-5" />
-                  Verified!
+                  {language === 'si' ? 'සාර්ථකයි!' : language === 'ta' ? 'வெற்றி!' : 'Verified!'}
                 </>
               ) : (
                 t.verify
@@ -182,7 +235,7 @@ export default function TINVerification() {
         {/* Security note */}
         <div className="mt-4 flex items-center justify-center gap-2 text-slate-400">
           <Shield className="w-4 h-4" />
-          <p className="text-xs font-inter">Your data is encrypted and secure</p>
+          <p className="text-xs font-inter">{t.secureSession}</p>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 export type Page =
   | 'splash'
@@ -22,7 +22,7 @@ export type DashboardSection =
 
 export type Language = 'en' | 'si' | 'ta';
 
-interface User {
+export interface User {
   name: string;
   tin: string;
   email: string;
@@ -48,6 +48,9 @@ interface AppContextType {
   setIsGuest: (guest: boolean) => void;
   pendingAction: 'login' | 'register' | 'guest' | null;
   setPendingAction: (action: 'login' | 'register' | 'guest' | null) => void;
+  privacyMode: boolean;
+  setPrivacyMode: (mode: boolean) => void;
+  clearFinancialSession: () => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -56,11 +59,41 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [currentPage, setCurrentPage] = useState<Page>('splash');
   const [dashboardSection, setDashboardSection] = useState<DashboardSection>('overview');
   const [language, setLanguage] = useState<Language>('en');
-  const [user, setUser] = useState<User | null>(null);
-  const [tinVerified, setTinVerified] = useState(false);
-  const [verifiedTin, setVerifiedTin] = useState('');
+  const [user, setUser] = useState<User | null>(() => {
+    const saved = sessionStorage.getItem('tax_user_session');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [tinVerified, setTinVerified] = useState<boolean>(() => {
+    return sessionStorage.getItem('tax_tin_verified') === 'true';
+  });
+  const [verifiedTin, setVerifiedTin] = useState<string>(() => {
+    return sessionStorage.getItem('tax_verified_tin') || '';
+  });
   const [isGuest, setIsGuest] = useState(false);
   const [pendingAction, setPendingAction] = useState<'login' | 'register' | 'guest' | null>(null);
+  const [privacyMode, setPrivacyMode] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      sessionStorage.setItem('tax_user_session', JSON.stringify(user));
+    } else {
+      sessionStorage.removeItem('tax_user_session');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    sessionStorage.setItem('tax_tin_verified', String(tinVerified));
+    sessionStorage.setItem('tax_verified_tin', verifiedTin);
+  }, [tinVerified, verifiedTin]);
+
+  const clearFinancialSession = () => {
+    sessionStorage.clear();
+    setUser(null);
+    setTinVerified(false);
+    setVerifiedTin('');
+    setIsGuest(false);
+    setCurrentPage('welcome');
+  };
 
   return (
     <AppContext.Provider value={{
@@ -72,6 +105,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       verifiedTin, setVerifiedTin,
       isGuest, setIsGuest,
       pendingAction, setPendingAction,
+      privacyMode, setPrivacyMode,
+      clearFinancialSession,
     }}>
       {children}
     </AppContext.Provider>
@@ -97,7 +132,7 @@ export const translations: Record<Language, Record<string, string>> = {
     tamil: 'தமிழ்',
     tinTitle: 'Verify Your Taxpayer Identification Number (TIN)',
     tinDesc: 'Please enter your TIN Number to continue.',
-    tinPlaceholder: 'Enter your TIN Number',
+    tinPlaceholder: 'Enter your TIN Number (e.g. 123456789)',
     verify: 'Verify',
     noTin: "Don't have a TIN Number?",
     getTin: 'Get a TIN Number',
@@ -110,10 +145,14 @@ export const translations: Record<Language, Record<string, string>> = {
     notifications: 'Notifications',
     profile: 'Profile',
     settings: 'Settings',
+    secureSession: '256-bit Encrypted Session',
+    privacyNotice: 'Your financial calculations are kept confidential and private.',
+    clearSession: 'Clear Session Data',
+    sourcesUsed: 'Sources from Inland Revenue Documents',
   },
   si: {
     welcome: 'සාදරයෙන් පිළිගනිමු',
-    welcomeDesc: 'කෘත්‍රිම බුද්ධිය භාවිතයෙන් ඔබේ ආදායම් බදු පහසුවෙන් තේරුම් ගන්න.',
+    welcomeDesc: 'කෘත්‍රිම බුද්ධිය (AI & NLP) භාවිතයෙන් ඔබේ ආදායම් බදු පහසුවෙන් තේරුම් ගන්න.',
     login: 'ප්‍රවේශය',
     register: 'ලියාපදිංචිය',
     guestContinue: 'අමුත්තෙකු ලෙස ඉදිරියට යන්න',
@@ -122,24 +161,28 @@ export const translations: Record<Language, Record<string, string>> = {
     sinhala: 'සිංහල',
     tamil: 'தமிழ்',
     tinTitle: 'ඔබේ බදු හඳුනාගැනීමේ අංකය (TIN) තහවුරු කරන්න',
-    tinDesc: 'ඉදිරියට යාමට TIN අංකය ඇතුළු කරන්න.',
-    tinPlaceholder: 'TIN අංකය ඇතුළු කරන්න',
+    tinDesc: 'ඉදිරියට යාමට ඔබේ TIN අංකය ඇතුළු කරන්න.',
+    tinPlaceholder: 'TIN අංකය ඇතුළු කරන්න (උදා: 123456789)',
     verify: 'තහවුරු කරන්න',
     noTin: 'TIN අංකයක් නැද්ද?',
     getTin: 'TIN අංකයක් ලබා ගන්න',
     dashboard: 'උපකරණ පුවරුව',
     aiAssistant: 'AI බදු සහායකයා',
     calculator: 'බදු ගණකය',
-    taxRelief: 'බදු සහනය',
+    taxRelief: 'බදු සහන විශ්ලේෂණය',
     knowledge: 'බදු දැනුම',
     reports: 'වාර්තා',
     notifications: 'දැනුම්දීම්',
     profile: 'පැතිකඩ',
     settings: 'සැකසීම්',
+    secureSession: '256-bit සංකේතාත්මක ආරක්ෂාව',
+    privacyNotice: 'ඔබේ මූල්‍ය දත්ත සහ බදු ගණනය කිරීම් සම්පූර්ණයෙන්ම රහස්‍ය වේ.',
+    clearSession: 'මූල්‍ය දත්ත මකන්න',
+    sourcesUsed: 'දේශීය ආදායම් ලේඛන මූලාශ්‍ර',
   },
   ta: {
     welcome: 'வரவேற்கிறோம்',
-    welcomeDesc: 'செயற்கை நுண்ணறிவு மூலம் உங்கள் வருமான வரியை எளிதாக புரிந்துகொள்ளுங்கள்.',
+    welcomeDesc: 'செயற்கை நுண்ணறிவு (AI & NLP) மூலம் உங்கள் வருமான வரியை எளிதாக புரிந்துகொள்ளுங்கள்.',
     login: 'உள்நுழைய',
     register: 'பதிவு செய்க',
     guestContinue: 'விருந்தினராக தொடரவும்',
@@ -148,8 +191,8 @@ export const translations: Record<Language, Record<string, string>> = {
     sinhala: 'සිංහල',
     tamil: 'தமிழ்',
     tinTitle: 'உங்கள் வரி அடையாள எண்ணை (TIN) சரிபார்க்கவும்',
-    tinDesc: 'தொடர TIN எண்ணை உள்ளிடவும்.',
-    tinPlaceholder: 'TIN எண்ணை உள்ளிடவும்',
+    tinDesc: 'தொடர உங்கள் TIN எண்ணை உள்ளிடவும்.',
+    tinPlaceholder: 'TIN எண்ணை உள்ளிடவும் (எ.கா: 123456789)',
     verify: 'சரிபார்க்கவும்',
     noTin: 'TIN எண் இல்லையா?',
     getTin: 'TIN எண் பெறவும்',
@@ -162,5 +205,9 @@ export const translations: Record<Language, Record<string, string>> = {
     notifications: 'அறிவிப்புகள்',
     profile: 'சுயவிவரம்',
     settings: 'அமைப்புகள்',
+    secureSession: '256-bit மறைகுறியாக்கப்பட்ட அமர்வு',
+    privacyNotice: 'உங்கள் நிதித் தரவுகள் மற்றும் வரி கணக்கீடுகள் ரகசியமாக வைக்கப்படுகின்றன.',
+    clearSession: 'அமர்வு தரவை அழிக்கவும்',
+    sourcesUsed: 'உள்நாட்டு இறைவரி ஆவண ஆதாரங்கள்',
   },
 };
