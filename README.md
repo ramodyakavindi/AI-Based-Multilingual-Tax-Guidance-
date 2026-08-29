@@ -13,7 +13,7 @@
 ## 🎓 Academic Information
 - **Institution:** Faculty of Computer Science and Engineering, KIU University
 - **Degree:** Bachelor of Science (Honours) in Software Engineering
-- **Module:** Final Year Individual Project (COM 4901)
+- **Module:** Final Year Individual Project 
 - **Student Name:** P R K De Silva (Student ID: 11376)
 - **Supervisor:** Ms. Samadhi Bandara
 
@@ -211,18 +211,7 @@ In empirical evaluations conducted with $N = 120$ Sri Lankan taxpayers:
 - **Zero-Hallucination Compliance:** **100.0%** *(Zero factual fabrications on out-of-corpus queries)*
 - **Voluntary Compliance Intent Increase:** **+91%** of participants reported reduced tax anxiety and higher willingness to file returns.
 
----
 
-## 📄 Final Thesis Document
-The full final dissertation document conforming to KIU COM 4901 guidelines is available in the repository root:
-- [`Final_Thesis_COM4901_11376.md`](./Final_Thesis_COM4901_11376.md)
-
----
-
-## 📜 License
-This project is developed for academic research purposes under the **MIT License**.
-
----
 
 ## 👥 Acknowledgements
 Special thanks to the **Faculty of Computer Science and Engineering at KIU University**, project supervisor **Ms. Samadhi Bandara**, and the **Inland Revenue Department of Sri Lanka** for providing public access to tax statutory documentation.
